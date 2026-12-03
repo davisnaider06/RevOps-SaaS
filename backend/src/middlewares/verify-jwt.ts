@@ -1,5 +1,6 @@
 import { FastifyReply, FastifyRequest } from "fastify";
 import { verify } from "jsonwebtoken";
+import { JWT_SECRET } from "../lib/env";
 
 export async function verifyJwt(request: FastifyRequest, reply: FastifyReply) {
   const authHeader = request.headers.authorization;
@@ -11,7 +12,7 @@ export async function verifyJwt(request: FastifyRequest, reply: FastifyReply) {
   const [, token] = authHeader.split(' ');
 
   try {
-    const decoded = verify(token, process.env.JWT_SECRET || 'segredo-padrao');
+    const decoded = verify(token, JWT_SECRET);
     // @ts-ignore
     request.user = decoded; 
     

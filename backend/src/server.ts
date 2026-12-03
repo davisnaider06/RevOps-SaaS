@@ -7,16 +7,18 @@ import {z} from 'zod'
 import { notificationsRoutes } from './routes/notifications'
 import { tasksRoutes } from './routes/tasks'
 import fastifyJwt from '@fastify/jwt'
+import rateLimit from '@fastify/rate-limit'
+import { JWT_SECRET, FRONTEND_URL } from './lib/env'
 
 const app = fastify()
 
 app.register(cors, {
-  origin: '*', 
+  origin: FRONTEND_URL.split(',').map((u) => u.trim()),
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH']
 })
 
 app.register(fastifyJwt, {
-  secret: process.env.JWT_SECRET || 'supersecret',
+  secret: JWT_SECRET,
 })
 
 import { profileRoutes } from './routes/profile'
@@ -32,6 +34,9 @@ import { productsRoutes } from './routes/products'
 // zod
 app.setValidatorCompiler(validatorCompiler);
 app.setSerializerCompiler(serializerCompiler);
+
+// Limite global; login, cadastro e senha têm limite próprio mais baixo nas rotas.
+app.register(rateLimit, { max: 300, timeWindow: '1 minute' })
 
 app.register(profileRoutes)
 app.register(authRoutes)

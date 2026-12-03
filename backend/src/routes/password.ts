@@ -4,12 +4,14 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { hash } from "bcryptjs";
 import { randomUUID } from "crypto";
-import { Resend } from 'resend'; 
+import { Resend } from 'resend';
+import { IS_PROD, FRONTEND_URL } from "../lib/env";
 export async function passwordRoutes(app: FastifyInstance) {
   const resend = new Resend(process.env.RESEND_API_KEY ||'re_key_temporaria_para_dev');
 
   // 1. Solicitar Recuperação
   app.withTypeProvider<ZodTypeProvider>().post('/password/forgot', {
+    config: { rateLimit: { max: 3, timeWindow: '1 minute' } },
     schema: {
       body: z.object({ email: z.string().email() })
     }
@@ -36,13 +38,11 @@ export async function passwordRoutes(app: FastifyInstance) {
     });
 
    
-    const frontUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const frontUrl = FRONTEND_URL.split(',')[0].trim();
     const resetLink = `${frontUrl}/reset-password?token=${token}`;
 
-    console.log("========================================");
-    console.log("🔗 LINK DE RECUPERAÇÃO (Copie e cole no navegador):");
-    console.log(resetLink);
-    console.log("========================================");
+    // Só em desenvolvimento: em produção o link vazaria nos logs e permitiria trocar a senha de qualquer um.
+    if (!IS_PROD) console.log("🔗 [DEV] Link de recuperação:", resetLink);
 
     // --- ENVIO REAL (RESEND) ---
     try {
@@ -96,7 +96,7 @@ export async function passwordRoutes(app: FastifyInstance) {
       return reply.status(400).send({ message: 'Link inválido ou expirado.' });
     }
 
-    const passwordHash = await hash(newPassword, 6);
+    const passwordHash = await hash(newPassword, 10);
 
     await prisma.user.update({
       where: { id: user.id },

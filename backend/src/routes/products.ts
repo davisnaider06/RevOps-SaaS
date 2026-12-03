@@ -99,58 +99,52 @@ export async function productsRoutes(app: FastifyInstance) {
     // @ts-ignore
     const { organizationId } = request.user;
 
-    // 1. Calcular o total e validar estoque
-    let totalAmount = 0;
-    const descriptionParts: string[] =[];
-
-    // Vamos iterar sobre os itens para preparar a venda
-    for (const item of items) {
-        const product = await prisma.product.findUnique({
-            where: { id: item.productId }
-        });
-
-        if (!product) continue;
-
-        // Verifica estoque se for produto físico
-        if (product.type === 'GOOD') {
-            if (product.stockQuantity < item.quantity) {
-                return reply.status(400).send({ 
-                    message: `Estoque insuficiente para ${product.name}. Restam ${product.stockQuantity}.` 
-                });
-            }
-        }
-
-        totalAmount += Number(product.price) * item.quantity;
-        descriptionParts.push(`${item.quantity}x ${product.name}`);
+    // Cliente (opcional) precisa ser da mesma empresa
+    if (clientId) {
+      const client = await prisma.client.findFirst({ where: { id: clientId, organizationId } });
+      if (!client) return reply.status(400).send({ message: 'Cliente inválido.' });
     }
 
-    // 2. Transação Atômica (Tudo ou nada)
-    await prisma.$transaction(async (tx) => {
-        // A. Baixar Estoque
+    try {
+      await prisma.$transaction(async (tx) => {
+        let totalAmount = 0;
+        const descriptionParts: string[] = [];
+
         for (const item of items) {
-            const product = await tx.product.findUnique({ where: { id: item.productId }});
-            if (product?.type === 'GOOD') {
-                await tx.product.update({
-                    where: { id: item.productId },
-                    data: { stockQuantity: { decrement: item.quantity } }
-                });
-            }
+          // Produto precisa ser da empresa do usuário (antes buscava só pelo id: dava pra vender produto de outra empresa)
+          const product = await tx.product.findFirst({ where: { id: item.productId, organizationId } });
+          if (!product) throw new CheckoutError('Produto não encontrado.');
+
+          if (product.type === 'GOOD') {
+            // Baixa condicional: só desconta se ainda houver estoque. Evita estoque negativo com duas vendas ao mesmo tempo.
+            const res = await tx.product.updateMany({
+              where: { id: product.id, organizationId, stockQuantity: { gte: item.quantity } },
+              data: { stockQuantity: { decrement: item.quantity } }
+            });
+            if (res.count === 0) throw new CheckoutError(`Estoque insuficiente para ${product.name}. Restam ${product.stockQuantity}.`);
+          }
+
+          totalAmount += Number(product.price) * item.quantity;
+          descriptionParts.push(`${item.quantity}x ${product.name}`);
         }
 
-        // B. Criar o registro financeiro (Receita)
         await tx.financialRecord.create({
-            data: {
-                type: 'INCOME',
-                amount: totalAmount,
-                description: `Venda PDV [${paymentMethod}]: ${descriptionParts.join(', ')}`,
-                date: new Date(),
-                category: 'Vendas',
-                status: 'PAID', // Venda de balcão já está paga
-                clientId: clientId || null,
-                organizationId
-            }
+          data: {
+            type: 'INCOME',
+            amount: totalAmount,
+            description: `Venda PDV [${paymentMethod}]: ${descriptionParts.join(', ')}`,
+            date: new Date(),
+            category: 'Vendas',
+            status: 'PAID',
+            clientId: clientId || null,
+            organizationId
+          }
         });
-    });
+      });
+    } catch (err) {
+      if (err instanceof CheckoutError) return reply.status(400).send({ message: err.message });
+      throw err;
+    }
 
     return reply.status(201).send({ message: 'Venda realizada!' });
   });
@@ -232,3 +226,5 @@ export async function productsRoutes(app: FastifyInstance) {
     return result;
   });
 }
+
+class CheckoutError extends Error {}

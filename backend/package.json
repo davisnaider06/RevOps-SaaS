@@ -4,8 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "ts-node-dev --respawn --transpile-only src/server.ts"
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "build": "tsc -p tsconfig.json --outDir dist",
+    "start": "node dist/server.js",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "prisma db seed"
   },
   "keywords": [],
   "author": "",
@@ -36,6 +39,7 @@
     "jsonwebtoken": "^9.0.2",
     "qrcode.react": "^4.2.0",
     "resend": "^6.5.2",
-    "zod": "^4.1.13"
+    "zod": "^4.1.13",
+    "@fastify/rate-limit": "^10.3.0"
   }
 }

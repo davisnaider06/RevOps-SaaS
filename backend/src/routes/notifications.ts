@@ -23,10 +23,12 @@ export async function notificationsRoutes(app: FastifyInstance) {
     })
     const { id } = paramsSchema.parse(request.params)
 
-    await prisma.notification.update({
-      where: { id },
+    // updateMany com userId: só marca a notificação se ela for do usuário logado
+    const result = await prisma.notification.updateMany({
+      where: { id, userId: request.user.sub },
       data: { isRead: true },
     })
+    if (result.count === 0) return reply.status(404).send({ message: 'Notificação não encontrada.' })
 
     return reply.status(204).send()
   })

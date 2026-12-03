@@ -42,10 +42,12 @@ export async function tasksRoutes(app: FastifyInstance) {
     const { id } = paramsSchema.parse(request.params)
     const { isCompleted } = bodySchema.parse(request.body)
 
-    await prisma.task.update({
-      where: { id },
+    // updateMany com userId: só altera tarefa do próprio usuário
+    const result = await prisma.task.updateMany({
+      where: { id, userId: request.user.sub },
       data: { isCompleted },
     })
+    if (result.count === 0) return reply.status(404).send({ message: 'Tarefa não encontrada.' })
 
     return reply.status(204).send()
   })

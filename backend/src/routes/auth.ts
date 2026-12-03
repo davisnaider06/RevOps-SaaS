@@ -4,12 +4,14 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { hash, compare } from "bcryptjs";
 import { sign } from "jsonwebtoken";
+import { JWT_SECRET } from "../lib/env";
 
 export async function authRoutes(app: FastifyInstance) {
   
   // O segredo  .withTypeProvider<ZodTypeProvider>()
   // conecta o Zod ao TypeScript do Fastify
   app.withTypeProvider<ZodTypeProvider>().post('/register', {
+    config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
     schema: {
       body: z.object({
         name: z.string(),
@@ -31,7 +33,7 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(409).send({ message: 'E-mail already exists.' });
     }
 
-    const passwordHash = await hash(password, 6);
+    const passwordHash = await hash(password, 10);
 
     let slug = companyName.toLowerCase().trim().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '');
     if (!slug) slug = `org-${Date.now()}`;
@@ -65,6 +67,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.withTypeProvider<ZodTypeProvider>().post('/sessions', {
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     schema: {
       body: z.object({
         email: z.string().email(),
@@ -98,7 +101,7 @@ export async function authRoutes(app: FastifyInstance) {
         role: user.role, 
         organizationId: user.organizationId 
       }, 
-      process.env.JWT_SECRET || 'segredo-padrao', 
+      JWT_SECRET, 
       {
         subject: user.id, // O dono do token
         expiresIn: '7d',  // Dura 7 dias
